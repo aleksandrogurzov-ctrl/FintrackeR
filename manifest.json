@@ -2,7 +2,7 @@
   "name": "ФинТрекер — Личные финансы",
   "short_name": "ФинТрекер",
   "description": "Контроль доходов, расходов, кредитов, подписок и месячного бюджета офлайн (IndexedDB + PWA)",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
