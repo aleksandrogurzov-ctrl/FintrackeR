@@ -175,6 +175,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <button id="btnCopyText" class="btn-ghost" title="Скопировать данные текстом">📋 Текст</button>
         <button id="btnExport" class="btn-ghost" title="Скачать копию">⬇ Копия</button>
         <label class="btn-ghost" title="Загрузить копию" style="cursor:pointer;">
           ⬆ Загрузить
@@ -185,6 +186,17 @@
   </header>
 
   <main class="container">
+    <section class="card" id="textTransferBox" style="display:none;">
+      <h2>
+        <span>Перенос текстом (без файла)</span>
+        <button type="button" class="btn-sm" id="btnCloseTransfer">Закрыть</button>
+      </h2>
+      <textarea id="transferArea" rows="4" style="width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;margin-bottom:8px;" placeholder="Вставьте JSON-текст из другого устройства или скопируйте текущий"></textarea>
+      <div class="row" style="margin-bottom:0;">
+        <button type="button" class="btn-ghost" id="btnDoCopy">Скопировать в буфер</button>
+        <button type="button" class="btn-primary" id="btnDoImportText" style="padding:9px;">Применить текст</button>
+      </div>
+    </section>
     <!-- 1. Month switch + Summary -->
     <section class="card">
       <div class="month-switch">
@@ -366,7 +378,7 @@
         if (!s.expenseCategories.includes(cat)) s.expenseCategories.push(cat);
       });
       if (!s.budgets[THIS_MONTH]) s.budgets[THIS_MONTH] = {};
-      if (!s.budgets[NEXT_MONTH]) s.budgets[NEXT_MONTH] = { ...s.budgets[THIS_MONTH] };
+      if (!s.budgets[NEXT_MONTH]) s.budgets[NEXT_MONTH] = JSON.parse(JSON.stringify(s.budgets[THIS_MONTH]));
       return s;
     }
 
@@ -662,6 +674,44 @@
       a.download = `fintracker-${localTodayISO()}.json`;
       a.click();
       URL.revokeObjectURL(url);
+    });
+
+    const transferBox = document.getElementById('textTransferBox');
+    const transferArea = document.getElementById('transferArea');
+    document.getElementById('btnCopyText').addEventListener('click', async () => {
+      const jsonStr = JSON.stringify(state);
+      transferArea.value = jsonStr;
+      transferBox.style.display = 'block';
+      try {
+        await navigator.clipboard.writeText(jsonStr);
+        alert('Данные скопированы в буфер обмена');
+      } catch {}
+    });
+    document.getElementById('btnCloseTransfer').addEventListener('click', () => {
+      transferBox.style.display = 'none';
+    });
+    document.getElementById('btnDoCopy').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(transferArea.value || JSON.stringify(state));
+        alert('Скопировано в буфер обмена');
+      } catch {
+        transferArea.select();
+        document.execCommand('copy');
+      }
+    });
+    document.getElementById('btnDoImportText').addEventListener('click', async () => {
+      const raw = transferArea.value.trim();
+      if (!raw) return;
+      try {
+        state = normalizeState(JSON.parse(raw));
+        await saveState();
+        renderChips();
+        renderAll();
+        transferBox.style.display = 'none';
+        alert('Данные перенесены!');
+      } catch (err) {
+        alert('Ошибка текста: ' + err.message);
+      }
     });
 
     document.getElementById('inputImport').addEventListener('change', async (e) => {
