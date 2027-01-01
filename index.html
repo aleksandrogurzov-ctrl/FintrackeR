@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ФинТрекер — Личные финансы</title>
+  <link rel="manifest" href="./manifest.json">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold shadow">₽</div>
+        <div>
+          <h1 class="font-bold text-lg leading-tight">ФинТрекер</h1>
+          <div class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+            <span id="dbStatusDot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="dbStatusText">IndexedDB · Офлайн готов</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Desktop Nav -->
+      <nav class="hidden md:flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+        <button data-tab="dashboard" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">Обзор</button>
+        <button data-tab="transactions" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">Операции</button>
+        <button data-tab="budget" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">Бюджет (План)</button>
+        <button data-tab="credits" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">Кредиты</button>
+        <button data-tab="subscriptions" class="nav-btn px-3 py-1.5 rounded-lg text-sm font-medium transition">Подписки</button>
+      </nav>
+
+      <!-- Actions -->
+      <div class="flex items-center gap-2">
+        <button id="btnExport" title="Экспорт JSON" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
+          ⬇ Экспорт
+        </button>
+        <label title="Импорт JSON" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition cursor-pointer">
+          ⬆ Импорт
+          <input id="inputImport" type="file" accept="application/json" class="hidden" />
+        </label>
+        <button id="themeToggle" title="Сменить тему" class="w-9 h-9 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 flex items-center justify-center transition">
+          🌙
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6 pb-24 md:pb-8">
+    <!-- TAB: DASHBOARD -->
+    <section id="tab-dashboard" class="tab-section space-y-6">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Баланс</div>
+          <div id="kpiBalance" class="text-2xl font-bold mt-1">0 ₽</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Доходы (тек. месяц)</div>
+          <div id="kpiIncome" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0 ₽</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Расходы (тек. месяц)</div>
+          <div id="kpiExpense" class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">0 ₽</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500 dark:text-slate-400">Остаток долга по кредитам</div>
+          <div id="kpiDebt" class="text-2xl font-bold text-amber-600 dark:text-amber-400 mt-1">0 ₽</div>
+        </div>
+      </div>
+
+      <!-- Compact Budget Widget -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="font-semibold">План расходов на <span id="dashBudgetMonth">2027-01</span></h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400" id="dashBudgetSummary">0 ₽ из 0 ₽</p>
+          </div>
+          <button onclick="switchTab('budget')" class="text-xs font-medium text-brand-600 hover:underline">Открыть план →</button>
+        </div>
+        <div class="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div id="dashBudgetBar" class="h-full bg-brand-600 transition-all duration-300" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+          <h2 class="font-semibold mb-4">Доходы и расходы</h2>
+          <div class="h-64"><canvas id="chartCashflow"></canvas></div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+          <h2 class="font-semibold mb-4">Расходы по категориям</h2>
+          <div class="h-64"><canvas id="chartCategories"></canvas></div>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="font-semibold mb-3">Ближайшие напоминания и платежи</h2>
+        <div id="dashReminders" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- TAB: TRANSACTIONS -->
+    <section id="tab-transactions" class="tab-section hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="font-semibold mb-3">Добавить операцию</h2>
+        <form id="txForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <select id="txType" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm">
+            <option value="expense">Расход</option>
+            <option value="income">Доход</option>
+          </select>
+          <input id="txAmount" type="number" step="0.01" placeholder="Сумма, ₽" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="txCategory" type="text" placeholder="Категория (напр. Продукты)" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="txDate" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="txNote" type="text" placeholder="Комментарий" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-sm transition">+ Добавить</button>
+        </form>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+        <div class="flex flex-col sm:flex-row gap-3 justify-between">
+          <input id="txSearch" type="text" placeholder="Поиск по категории или комментарию..." class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm sm:w-80" />
+          <select id="txFilterType" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm">
+            <option value="all">Все операции</option>
+            <option value="income">Только доходы</option>
+            <option value="expense">Только расходы</option>
+          </select>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs uppercase text-slate-500 border-b border-slate-200 dark:border-slate-800">
+              <tr>
+                <th class="py-2 pr-4">Дата</th>
+                <th class="py-2 pr-4">Категория</th>
+                <th class="py-2 pr-4">Комментарий</th>
+                <th class="py-2 pr-4 text-right">Сумма</th>
+                <th class="py-2 text-right">Действия</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-100 dark:divide-slate-800"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB: BUDGET -->
+    <section id="tab-budget" class="tab-section hidden space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+        <div class="flex items-center gap-3">
+          <label class="text-sm font-medium">Месяц:</label>
+          <input id="budgetMonthInput" type="month" value="2027-01" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+        </div>
+        <button id="btnCopyPrevBudget" class="px-3 py-1.5 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 transition">
+          Скопировать план с прошлого месяца
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500">Запланировано (Лимит)</div>
+          <div id="budgetTotalPlan" class="text-2xl font-bold mt-1">0 ₽</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500">Факт (Потрачено)</div>
+          <div id="budgetTotalFact" class="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1">0 ₽</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500">Остаток бюджета</div>
+          <div id="budgetTotalLeft" class="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">0 ₽</div>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="font-semibold mb-3">Добавить / обновить лимит по категории</h2>
+        <form id="budgetForm" class="flex flex-col sm:flex-row gap-3">
+          <input id="budgetCategory" type="text" placeholder="Категория (напр. Продукты)" required class="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="budgetLimit" type="number" step="0.01" placeholder="Лимит на месяц, ₽" required class="sm:w-52 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-sm transition">Сохранить лимит</button>
+        </form>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="font-semibold mb-4">План vs Факт</h2>
+        <div class="h-64"><canvas id="chartBudget"></canvas></div>
+      </div>
+
+      <div id="budgetList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- TAB: CREDITS -->
+    <section id="tab-credits" class="tab-section hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="font-semibold mb-3">Добавить кредит</h2>
+        <form id="creditForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input id="crName" type="text" placeholder="Название (напр. Ипотека)" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="crTotal" type="number" step="0.01" placeholder="Сумма кредита, ₽" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="crRemaining" type="number" step="0.01" placeholder="Остаток долга, ₽" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="crPayment" type="number" step="0.01" placeholder="Ежемесячный платёж, ₽" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="crDate" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <button type="submit" class="sm:col-span-2 lg:col-span-5 px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-sm transition">+ Добавить кредит</button>
+        </form>
+      </div>
+      <div id="creditsList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+
+    <!-- TAB: SUBSCRIPTIONS -->
+    <section id="tab-subscriptions" class="tab-section hidden space-y-5">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <h2 class="font-semibold mb-3">Добавить подписку / напоминание</h2>
+        <form id="subForm" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <input id="subName" type="text" placeholder="Сервис (напр. Яндекс Плюс)" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <input id="subPrice" type="number" step="0.01" placeholder="Стоимость, ₽" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <select id="subPeriod" class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm">
+            <option value="month">Ежемесячно</option>
+            <option value="year">Ежегодно</option>
+          </select>
+          <input id="subNextDate" type="date" required class="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-transparent text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium text-sm transition">+ Добавить</button>
+        </form>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500">Сумма активных подписок в месяц</div>
+          <div id="subMonthTotal" class="text-2xl font-bold mt-1">0 ₽</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+          <div class="text-xs text-slate-500">Сумма активных подписок в год</div>
+          <div id="subYearTotal" class="text-2xl font-bold mt-1">0 ₽</div>
+        </div>
+      </div>
+
+      <div id="subsList" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex justify-around py-2">
+    <button data-tab="dashboard" class="nav-btn flex flex-col items-center text-xs py-1 px-2 rounded-lg"><span>📊</span><span>Обзор</span></button>
+    <button data-tab="transactions" class="nav-btn flex flex-col items-center text-xs py-1 px-2 rounded-lg"><span>💳</span><span>Операции</span></button>
+    <button data-tab="budget" class="nav-btn flex flex-col items-center text-xs py-1 px-2 rounded-lg"><span>🎯</span><span>Бюджет</span></button>
+    <button data-tab="credits" class="nav-btn flex flex-col items-center text-xs py-1 px-2 rounded-lg"><span>🏦</span><span>Кредиты</span></button>
+    <button data-tab="subscriptions" class="nav-btn flex flex-col items-center text-xs py-1 px-2 rounded-lg"><span>🔔</span><span>Подписки</span></button>
+  </nav>
+
+  <script>
+    // ====== IndexedDB Layer (по аналогии со «СкладПро») ======
+    const DB_NAME = 'FinTrackerDB';
+    const DB_VERSION = 1;
+    const STORE_NAME = 'state';
+    const STATE_KEY = 'app_data';
+
+    const DEFAULT_STATE = {
+      transactions: [
+        { id: 't1', type: 'income', amount: 145000, category: 'Зарплата', date: '2027-01-01', note: 'Аванс / оклад' },
+        { id: 't2', type: 'expense', amount: 18500, category: 'Продукты', date: '2027-01-02', note: 'Закупка на неделю' },
+        { id: 't3', type: 'expense', amount: 7200, category: 'Коммуналка', date: '2027-01-03', note: 'ЖКХ' },
+        { id: 't4', type: 'expense', amount: 4500, category: 'Транспорт', date: '2027-01-04', note: 'Бензин / такси' },
+        { id: 't5', type: 'expense', amount: 3200, category: 'Подписки', date: '2027-01-05', note: 'VPN и сервисы' }
+      ],
+      credits: [
+        { id: 'c1', name: 'Потребительский кредит', total: 500000, remaining: 310000, payment: 18500, nextDate: '2027-01-15' },
+        { id: 'c2', name: 'Кредитная карта', total: 150000, remaining: 42000, payment: 10000, nextDate: '2027-01-20' }
+      ],
+      subscriptions: [
+        { id: 's1', name: 'Яндекс Плюс', price: 399, period: 'month', nextDate: '2027-01-12', active: true },
+        { id: 's2', name: 'Proton VPN', price: 1190, period: 'month', nextDate: '2027-01-18', active: true },
+        { id: 's3', name: 'Облачное хранилище', price: 2490, period: 'year', nextDate: '2027-03-01', active: true }
+      ],
+      budgets: {
+        '2027-01': {
+          'Продукты': 35000,
+          'Коммуналка': 8000,
+          'Транспорт': 10000,
+          'Подписки': 4000,
+          'Развлечения': 8000
+        }
+      }
+    };
+
+    let state = structuredClone(DEFAULT_STATE);
+    let db = null;
+    let charts = {};
+
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const database = e.target.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) {
+            database.createObjectStore(STORE_NAME);
+          }
+        };
+        req.onsuccess = (e) => resolve(e.target.result);
+        req.onerror = (e) => reject(e.target.error);
+      });
+    }
+
+    async function loadState() {
+      try {
+        db = await openDB();
+        const saved = await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readonly');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.get(STATE_KEY);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        if (saved) {
+          state = saved;
+        } else {
+          // Миграция из localStorage, если ранее использовался
+          const ls = localStorage.getItem('fintracker_data');
+          if (ls) {
+            state = JSON.parse(ls);
+            await saveState();
+          } else {
+            await saveState();
+          }
+        }
+      } catch (err) {
+        console.warn('IndexedDB fallback to localStorage:', err);
+        document.getElementById('dbStatusText').textContent = 'localStorage';
+        const ls = localStorage.getItem('fintracker_data');
+        if (ls) state = JSON.parse(ls);
+      }
+    }
+
+    async function saveState() {
+      localStorage.setItem('fintracker_data', JSON.stringify(state));
+      if (!db) return;
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(STORE_NAME, 'readwrite');
+          const store = tx.objectStore(STORE_NAME);
+          const req = store.put(state, STATE_KEY);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      } catch (err) {
+        console.error('Ошибка записи IndexedDB:', err);
+      }
+    }
+
+    // ====== Helpers ======
+    const fmt = (n) => new Intl.NumberFormat('ru-RU').format(Math.round(n || 0)) + ' ₽';
+    const currentMonth = () => '2027-01';
+
+    function switchTab(tabName) {
+      document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+      const target = document.getElementById('tab-' + tabName);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.tab === tabName;
+        btn.classList.toggle('bg-brand-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-600', !active);
+        btn.classList.toggle('dark:text-slate-300', !active);
+      });
+
+      renderAll();
+    }
+
+    // ====== Renderers ======
+    function renderAll() {
+      renderDashboard();
+      renderTransactions();
+      renderBudget();
+      renderCredits();
+      renderSubscriptions();
+    }
+
+    function renderDashboard() {
+      const m = document.getElementById('budgetMonthInput').value || currentMonth();
+      const totalIncome = state.transactions.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount), 0);
+      const totalExpense = state.transactions.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount), 0);
+      const mIncome = state.transactions.filter(t => t.type === 'income' && t.date.startsWith(m)).reduce((s, t) => s + Number(t.amount), 0);
+      const mExpense = state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(m)).reduce((s, t) => s + Number(t.amount), 0);
+      const totalDebt = state.credits.reduce((s, c) => s + Number(c.remaining), 0);
+
+      document.getElementById('kpiBalance').textContent = fmt(totalIncome - totalExpense);
+      document.getElementById('kpiIncome').textContent = fmt(mIncome);
+      document.getElementById('kpiExpense').textContent = fmt(mExpense);
+      document.getElementById('kpiDebt').textContent = fmt(totalDebt);
+
+      // Budget compact widget
+      const bPlan = state.budgets[m] || {};
+      const totalPlan = Object.values(bPlan).reduce((s, v) => s + Number(v), 0);
+      const pct = totalPlan > 0 ? Math.min(100, Math.round((mExpense / totalPlan) * 100)) : 0;
+      document.getElementById('dashBudgetMonth').textContent = m;
+      document.getElementById('dashBudgetSummary').textContent = `${fmt(mExpense)} из ${fmt(totalPlan)} (${pct}%)`;
+      const bar = document.getElementById('dashBudgetBar');
+      bar.style.width = pct + '%';
+      bar.className = 'h-full transition-all duration-300 ' + (pct > 100 ? 'bg-rose-600' : pct >= 80 ? 'bg-amber-500' : 'bg-brand-600');
+
+      // Reminders
+      const remEl = document.getElementById('dashReminders');
+      const items = [
+        ...state.credits.map(c => ({ title: `Кредит: ${c.name}`, date: c.nextDate, amount: c.payment })),
+        ...state.subscriptions.filter(s => s.active).map(s => ({ title: `Подписка: ${s.name}`, date: s.nextDate, amount: s.price }))
+      ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 5);
+
+      remEl.innerHTML = items.length ? items.map(i => `
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60">
+          <div>
+            <div class="font-medium text-sm">${i.title}</div>
+            <div class="text-xs text-slate-500">Дата оплаты: ${i.date}</div>
+          </div>
+          <div class="font-semibold text-sm">${fmt(i.amount)}</div>
+        </div>
+      `).join('') : '<div class="text-sm text-slate-500">Нет предстоящих напоминаний</div>';
+
+      // Charts
+      const ctx1 = document.getElementById('chartCashflow');
+      if (charts.cashflow) charts.cashflow.destroy();
+      charts.cashflow = new Chart(ctx1, {
+        type: 'bar',
+        data: {
+          labels: ['Доходы', 'Расходы'],
+          datasets: [{
+            label: m,
+            data: [mIncome, mExpense],
+            backgroundColor: ['#10b981', '#f43f5e'],
+            borderRadius: 8
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+      });
+
+      const catTotals = {};
+      state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(m)).forEach(t => {
+        catTotals[t.category] = (catTotals[t.category] || 0) + Number(t.amount);
+      });
+      const ctx2 = document.getElementById('chartCategories');
+      if (charts.categories) charts.categories.destroy();
+      charts.categories = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(catTotals),
+          datasets: [{
+            data: Object.values(catTotals),
+            backgroundColor: ['#2563eb', '#10b981', '#f59e0b', '#f43f5e', '#8b5cf6', '#06b6d4']
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+    }
+
+    function renderTransactions() {
+      const q = (document.getElementById('txSearch').value || '').toLowerCase();
+      const f = document.getElementById('txFilterType').value;
+      const rows = state.transactions
+        .filter(t => (f === 'all' || t.type === f))
+        .filter(t => t.category.toLowerCase().includes(q) || (t.note || '').toLowerCase().includes(q))
+        .sort((a, b) => b.date.localeCompare(a.date));
+
+      document.getElementById('txTableBody').innerHTML = rows.map(t => `
+        <tr>
+          <td class="py-2.5 pr-4 whitespace-nowrap text-slate-500">${t.date}</td>
+          <td class="py-2.5 pr-4 font-medium">${t.category}</td>
+          <td class="py-2.5 pr-4 text-slate-500">${t.note || '—'}</td>
+          <td class="py-2.5 pr-4 text-right font-semibold ${t.type === 'income' ? 'text-emerald-600' : 'text-rose-600'}">
+            ${t.type === 'income' ? '+' : '-'}${fmt(t.amount)}
+          </td>
+          <td class="py-2.5 text-right">
+            <button onclick="deleteTx('${t.id}')" class="text-xs text-rose-500 hover:underline">Удалить</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="py-4 text-center text-slate-500">Операций не найдено</td></tr>';
+    }
+
+    function renderBudget() {
+      const m = document.getElementById('budgetMonthInput').value || currentMonth();
+      const plan = state.budgets[m] || {};
+      const facts = {};
+      state.transactions.filter(t => t.type === 'expense' && t.date.startsWith(m)).forEach(t => {
+        facts[t.category] = (facts[t.category] || 0) + Number(t.amount);
+      });
+
+      const cats = Array.from(new Set([...Object.keys(plan), ...Object.keys(facts)]));
+      const totalPlan = Object.values(plan).reduce((s, v) => s + Number(v), 0);
+      const totalFact = Object.values(facts).reduce((s, v) => s + Number(v), 0);
+
+      document.getElementById('budgetTotalPlan').textContent = fmt(totalPlan);
+      document.getElementById('budgetTotalFact').textContent = fmt(totalFact);
+      const left = totalPlan - totalFact;
+      const leftEl = document.getElementById('budgetTotalLeft');
+      leftEl.textContent = fmt(left);
+      leftEl.className = 'text-2xl font-bold mt-1 ' + (left < 0 ? 'text-rose-600' : 'text-emerald-600');
+
+      const ctx = document.getElementById('chartBudget');
+      if (charts.budget) charts.budget.destroy();
+      charts.budget = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: cats,
+          datasets: [
+            { label: 'План', data: cats.map(c => plan[c] || 0), backgroundColor: '#94a3b8', borderRadius: 6 },
+            { label: 'Факт', data: cats.map(c => facts[c] || 0), backgroundColor: '#2563eb', borderRadius: 6 }
+          ]
+        },
+        options: { responsive: true, maintainAspectRatio: false }
+      });
+
+      document.getElementById('budgetList').innerHTML = cats.map(c => {
+        const p = Number(plan[c] || 0);
+        const f = Number(facts[c] || 0);
+        const pct = p > 0 ? Math.round((f / p) * 100) : (f > 0 ? 100 : 0);
+        const color = pct > 100 ? 'bg-rose-600' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500';
+        return `
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold">${c}</span>
+              <button onclick="deleteBudgetCat('${m}', '${c.replace(/'/g, "\'")}')" class="text-xs text-slate-400 hover:text-rose-500">✕</button>
+            </div>
+            <div class="flex justify-between text-xs text-slate-500">
+              <span>Потрачено: ${fmt(f)}</span>
+              <span>Лимит: ${fmt(p)} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full ${color} transition-all" style="width:${Math.min(100, pct)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('') || '<div class="text-sm text-slate-500">На этот месяц лимиты ещё не заданы.</div>';
+    }
+
+    function renderCredits() {
+      document.getElementById('creditsList').innerHTML = state.credits.map(c => {
+        const paid = Math.max(0, c.total - c.remaining);
+        const pct = c.total > 0 ? Math.round((paid / c.total) * 100) : 0;
+        return `
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-3">
+            <div class="flex justify-between items-start">
+              <div>
+                <h3 class="font-semibold">${c.name}</h3>
+                <div class="text-xs text-slate-500">След. платёж: ${c.nextDate}</div>
+              </div>
+              <button onclick="deleteCredit('${c.id}')" class="text-xs text-rose-500 hover:underline">Удалить</button>
+            </div>
+            <div class="flex justify-between text-sm">
+              <span>Остаток: <b>${fmt(c.remaining)}</b></span>
+              <span>Платёж: <b>${fmt(c.payment)}</b></span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-brand-600" style="width:${pct}%"></div>
+            </div>
+            <div class="flex justify-between items-center pt-1">
+              <span class="text-xs text-slate-500">Погашено ${pct}% из ${fmt(c.total)}</span>
+              <button onclick="payCredit('${c.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium">Внести платёж</button>
+            </div>
+          </div>
+        `;
+      }).join('') || '<div class="text-sm text-slate-500">Кредитов нет</div>';
+    }
+
+    function renderSubscriptions() {
+      const mTotal = state.subscriptions.filter(s => s.active).reduce((sum, s) => sum + (s.period === 'year' ? s.price / 12 : s.price), 0);
+      document.getElementById('subMonthTotal').textContent = fmt(mTotal);
+      document.getElementById('subYearTotal').textContent = fmt(mTotal * 12);
+
+      document.getElementById('subsList').innerHTML = state.subscriptions.map(s => `
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col justify-between gap-3 ${s.active ? '' : 'opacity-60'}">
+          <div class="flex justify-between items-start">
+            <div>
+              <h3 class="font-semibold">${s.name}</h3>
+              <div class="text-xs text-slate-500">${s.period === 'year' ? 'Ежегодно' : 'Ежемесячно'} · след. списание: ${s.nextDate}</div>
+            </div>
+            <div class="font-bold">${fmt(s.price)}</div>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex gap-2">
+              <button onclick="paySub('${s.id}')" class="px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-medium">Оплачено</button>
+              <button onclick="toggleSub('${s.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium">${s.active ? 'Пауза' : 'Включить'}</button>
+            </div>
+            <button onclick="deleteSub('${s.id}')" class="text-xs text-rose-500 hover:underline">Удалить</button>
+          </div>
+        </div>
+      `).join('') || '<div class="text-sm text-slate-500">Подписок нет</div>';
+    }
+
+    // ====== Actions ======
+    window.deleteTx = async (id) => {
+      state.transactions = state.transactions.filter(t => t.id !== id);
+      await saveState();
+      renderAll();
+    };
+
+    window.deleteBudgetCat = async (m, cat) => {
+      if (state.budgets[m]) delete state.budgets[m][cat];
+      await saveState();
+      renderAll();
+    };
+
+    window.payCredit = async (id) => {
+      const c = state.credits.find(x => x.id === id);
+      if (!c) return;
+      const amt = Math.min(c.remaining, c.payment);
+      c.remaining = Math.max(0, c.remaining - amt);
+      const d = new Date(c.nextDate);
+      d.setMonth(d.getMonth() + 1);
+      c.nextDate = d.toISOString().slice(0, 10);
+      state.transactions.push({
+        id: 't' + Date.now(),
+        type: 'expense',
+        amount: amt,
+        category: 'Кредиты',
+        date: new Date().toISOString().slice(0, 10),
+        note: `Платёж: ${c.name}`
+      });
+      await saveState();
+      renderAll();
+    };
+
+    window.deleteCredit = async (id) => {
+      state.credits = state.credits.filter(c => c.id !== id);
+      await saveState();
+      renderAll();
+    };
+
+    window.paySub = async (id) => {
+      const s = state.subscriptions.find(x => x.id === id);
+      if (!s) return;
+      const d = new Date(s.nextDate);
+      if (s.period === 'year') d.setFullYear(d.getFullYear() + 1);
+      else d.setMonth(d.getMonth() + 1);
+      s.nextDate = d.toISOString().slice(0, 10);
+      state.transactions.push({
+        id: 't' + Date.now(),
+        type: 'expense',
+        amount: s.price,
+        category: 'Подписки',
+        date: new Date().toISOString().slice(0, 10),
+        note: `Подписка: ${s.name}`
+      });
+      await saveState();
+      renderAll();
+    };
+
+    window.toggleSub = async (id) => {
+      const s = state.subscriptions.find(x => x.id === id);
+      if (s) s.active = !s.active;
+      await saveState();
+      renderAll();
+    };
+
+    window.deleteSub = async (id) => {
+      state.subscriptions = state.subscriptions.filter(s => s.id !== id);
+      await saveState();
+      renderAll();
+    };
+
+    // ====== Events ======
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('txForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      state.transactions.push({
+        id: 't' + Date.now(),
+        type: document.getElementById('txType').value,
+        amount: Number(document.getElementById('txAmount').value),
+        category: document.getElementById('txCategory').value.trim(),
+        date: document.getElementById('txDate').value,
+        note: document.getElementById('txNote').value.trim()
+      });
+      e.target.reset();
+      document.getElementById('txDate').value = new Date().toISOString().slice(0, 10);
+      await saveState();
+      renderAll();
+    });
+
+    document.getElementById('txSearch').addEventListener('input', renderTransactions);
+    document.getElementById('txFilterType').addEventListener('change', renderTransactions);
+
+    document.getElementById('budgetMonthInput').addEventListener('change', renderAll);
+
+    document.getElementById('budgetForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const m = document.getElementById('budgetMonthInput').value || currentMonth();
+      if (!state.budgets[m]) state.budgets[m] = {};
+      const cat = document.getElementById('budgetCategory').value.trim();
+      const limit = Number(document.getElementById('budgetLimit').value);
+      state.budgets[m][cat] = limit;
+      e.target.reset();
+      await saveState();
+      renderAll();
+    });
+
+    document.getElementById('btnCopyPrevBudget').addEventListener('click', async () => {
+      const m = document.getElementById('budgetMonthInput').value || currentMonth();
+      const [y, mo] = m.split('-').map(Number);
+      const prev = new Date(y, mo - 2, 1);
+      const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+      if (!state.budgets[prevKey]) {
+        alert(`План за ${prevKey} не найден`);
+        return;
+      }
+      state.budgets[m] = { ...state.budgets[prevKey] };
+      await saveState();
+      renderAll();
+    });
+
+    document.getElementById('creditForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      state.credits.push({
+        id: 'c' + Date.now(),
+        name: document.getElementById('crName').value.trim(),
+        total: Number(document.getElementById('crTotal').value),
+        remaining: Number(document.getElementById('crRemaining').value),
+        payment: Number(document.getElementById('crPayment').value),
+        nextDate: document.getElementById('crDate').value
+      });
+      e.target.reset();
+      await saveState();
+      renderAll();
+    });
+
+    document.getElementById('subForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      state.subscriptions.push({
+        id: 's' + Date.now(),
+        name: document.getElementById('subName').value.trim(),
+        price: Number(document.getElementById('subPrice').value),
+        period: document.getElementById('subPeriod').value,
+        nextDate: document.getElementById('subNextDate').value,
+        active: true
+      });
+      e.target.reset();
+      await saveState();
+      renderAll();
+    });
+
+    // Export JSON Backup
+    document.getElementById('btnExport').addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fintracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Import JSON Backup
+    document.getElementById('inputImport').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!data.transactions || !data.credits || !data.subscriptions) {
+          throw new Error('Неверный формат файла');
+        }
+        state = data;
+        await saveState();
+        renderAll();
+        alert('Резервная копия успешно восстановлена!');
+      } catch (err) {
+        alert('Ошибка импорта: ' + err.message);
+      }
+      e.target.value = '';
+    });
+
+    // Theme toggle
+    const themeToggle = document.getElementById('themeToggle');
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      themeToggle.textContent = dark ? '☀️' : '🌙';
+      localStorage.setItem('fintracker_theme', dark ? 'dark' : 'light');
+    }
+    themeToggle.addEventListener('click', () => {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+    });
+
+    // Init
+    (async () => {
+      const savedTheme = localStorage.getItem('fintracker_theme');
+      if (savedTheme === 'dark') applyTheme(true);
+      document.getElementById('txDate').value = new Date().toISOString().slice(0, 10);
+      await loadState();
+      switchTab('dashboard');
+    })();
+  </script>
+
+  <!-- Register Service Worker -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('./sw.js')
+          .then((reg) => console.log('SW registered:', reg.scope))
+          .catch((err) => console.error('SW registration failed:', err));
+      });
+    }
+  </script>
+</body>
+</html>
