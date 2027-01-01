@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fintracker-cache-v3';
+const CACHE_NAME = 'fintracker-cache-v4';
 const PRECACHE_ASSETS = [
   './',
   './index.html',
@@ -15,9 +15,7 @@ self.addEventListener('install', (event) => {
           const req = new Request(url, { cache: 'reload' });
           const res = await fetch(req);
           if (res.ok) await cache.put(req, res);
-        } catch (e) {
-          console.warn('Precache skipped:', url, e);
-        }
+        } catch (e) {}
       }
     })
   );
@@ -35,29 +33,16 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-
-  const url = new URL(event.request.url);
-  // Do not cache CBR live API in SW (index.html handles localStorage cache)
-  if (url.hostname.includes('cbr-xml-daily.ru')) return;
-
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const networkFetch = fetch(event.request)
-        .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200 && (networkResponse.type === 'basic' || networkResponse.type === 'cors')) {
-            const clone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
-          }
-          return networkResponse;
-        })
-        .catch(() => {
-          if (event.request.mode === 'navigate') {
-            return caches.match('./index.html') || caches.match('./');
-          }
-          return cachedResponse;
-        });
-
-      return cachedResponse || networkFetch;
+    caches.match(event.request).then((cached) => {
+      const net = fetch(event.request).then((res) => {
+        if (res && res.status === 200 && res.type === 'basic') {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone)).catch(() => {});
+        }
+        return res;
+      }).catch(() => cached || (event.request.mode === 'navigate' ? caches.match('./index.html') : undefined));
+      return cached || net;
     })
   );
 });
